@@ -31,7 +31,7 @@ def clean_images():
 ### Preprocess image
 def constrastLimit(image):
     img_hist_equalized = cv2.cvtColor(image, cv2.COLOR_BGR2YCrCb)
-    channels = cv2.split(img_hist_equalized)
+    channels = list(cv2.split(img_hist_equalized))
     channels[0] = cv2.equalizeHist(channels[0])
     img_hist_equalized = cv2.merge(channels)
     img_hist_equalized = cv2.cvtColor(img_hist_equalized, cv2.COLOR_YCrCb2BGR)
@@ -70,9 +70,10 @@ def removeSmallComponents(image, threshold):
 
 def findContour(image):
     #find contours in the thresholded image
-    cnts = cv2.findContours(image, cv2.RETR_EXTERNAL, cv2.CHAIN_APPROX_NONE    )
-    cnts = cnts[0] if imutils.is_cv2() else cnts[1]
-    return cnts
+    cnts = cv2.findContours(image, cv2.RETR_EXTERNAL, cv2.CHAIN_APPROX_NONE)
+    if len(cnts) == 2:
+        return cnts[0]
+    return cnts[1]
 
 def contourIsSign(perimeter, centroid, threshold):
     #  perimeter, centroid, threshold
@@ -288,19 +289,30 @@ def main(args):
 
             tl = [left, top]
             br = [right,bottom]
-            print(tl, br)
-            current_size = math.sqrt(math.pow((tl[0]-br[0]),2) + math.pow((tl[1]-br[1]),2))
-            # grab the ROI for the bounding box and convert it
-            # to the HSV color space
-            roi = frame[tl[1]:br[1], tl[0]:br[0]]
-            roi = cv2.cvtColor(roi, cv2.COLOR_BGR2HSV)
-            #roi = cv2.cvtColor(roi, cv2.COLOR_BGR2LAB)
+            # normalize inverted or out-of-frame bounding boxes before using them as ROI
+            x1, x2 = sorted([max(0, min(tl[0], frame.shape[1]-1)), max(0, min(br[0], frame.shape[1]-1))])
+            y1, y2 = sorted([max(0, min(tl[1], frame.shape[0]-1)), max(0, min(br[1], frame.shape[0]-1))])
+            if x2 <= x1 or y2 <= y1:
+                current_sign = None
+                print("Skipped invalid ROI")
+            else:
+                print([x1, y1], [x2, y2])
+                current_size = math.sqrt(math.pow((x1-x2),2) + math.pow((y1-y2),2))
+                # grab the ROI for the bounding box and convert it
+                # to the HSV color space
+                roi = frame[y1:y2, x1:x2]
+                if roi.size == 0:
+                    current_sign = None
+                    print("Empty ROI, skipping tracking")
+                else:
+                    roi = cv2.cvtColor(roi, cv2.COLOR_BGR2HSV)
+                    #roi = cv2.cvtColor(roi, cv2.COLOR_BGR2LAB)
 
-            # compute a HSV histogram for the ROI and store the
-            # bounding box
-            roiHist = cv2.calcHist([roi], [0], None, [16], [0, 180])
-            roiHist = cv2.normalize(roiHist, roiHist, 0, 255, cv2.NORM_MINMAX)
-            roiBox = (tl[0], tl[1], br[0], br[1])
+                    # compute a HSV histogram for the ROI and store the
+                    # bounding box
+                    roiHist = cv2.calcHist([roi], [0], None, [16], [0, 180])
+                    roiHist = cv2.normalize(roiHist, roiHist, 0, 255, cv2.NORM_MINMAX)
+                    roiBox = (x1, y1, x2, y2)
 
         elif current_sign:
             hsv = cv2.cvtColor(frame, cv2.COLOR_BGR2HSV)
@@ -309,7 +321,7 @@ def main(args):
             # apply cam shift to the back projection, convert the
             # points to a bounding box, and then draw them
             (r, roiBox) = cv2.CamShift(backProj, roiBox, termination)
-            pts = np.int0(cv2.boxPoints(r))
+            pts = np.int32(cv2.boxPoints(r))
             s = pts.sum(axis = 1)
             tl = pts[np.argmin(s)]
             br = pts[np.argmax(s)]

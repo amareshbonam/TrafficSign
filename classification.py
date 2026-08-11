@@ -7,22 +7,22 @@ from common import clock, mosaic
 
 #Parameter
 SIZE = 32
-CLASS_NUMBER = 13
+DIRECTORY_COUNT = 13
 
 def load_traffic_dataset():
     dataset = []
     labels = []
-    for sign_type in range(CLASS_NUMBER):
-        sign_list = listdir("./dataset/{}".format(sign_type))
-        for sign_file in sign_list:
-            if '.png' in sign_file:
-                path = "./dataset/{}/{}".format(sign_type,sign_file)
+    for directory in range(DIRECTORY_COUNT):
+        sign_images = listdir("./dataset/{}".format(directory))
+        for image_sign in sign_images:
+            if '.png' in image_sign:
+                path = "./dataset/{}/{}".format(directory,image_sign)
                 print(path)
                 img = cv2.imread(path,0)
                 img = cv2.resize(img, (SIZE, SIZE))
                 img = np.reshape(img, [SIZE, SIZE])
                 dataset.append(img)
-                labels.append(sign_type)
+                labels.append(directory)
     return np.array(dataset), np.array(labels)
 
 
